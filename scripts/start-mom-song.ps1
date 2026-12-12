@@ -21,22 +21,9 @@ $ErrorActionPreference = 'Stop'
 if ($UseSaveProfile -and ($StartingItem -ne 'None' -or $PSBoundParameters.ContainsKey('Party'))) {
     throw 'Starting item and party overrides require the default temporary profile; omit -UseSaveProfile.'
 }
-$manifestRoot = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
-$manifest = $null
-foreach ($item in Get-ChildItem -LiteralPath $manifestRoot -Filter '*.item') {
-    try { $candidate = Get-Content -LiteralPath $item.FullName -Raw | ConvertFrom-Json } catch { continue }
-    if (!$candidate.LaunchExecutable -or !$candidate.InstallLocation -or !$candidate.AppName) { continue }
-    $executable = $candidate.LaunchExecutable.Trim()
-    if ([IO.Path]::GetFileName($executable) -ne 'KINGDOM HEARTS Melody of Memory.exe') { continue }
-    if (![IO.Path]::IsPathRooted($executable)) { $executable = Join-Path $candidate.InstallLocation.Trim() $executable }
-    if (!(Test-Path -LiteralPath $executable -PathType Leaf)) { continue }
-    $root = Split-Path -Parent (Resolve-Path -LiteralPath $executable).Path
-    if ($GameDir -and $root -ne (Resolve-Path -LiteralPath $GameDir).Path) { continue }
-    $manifest = $candidate
-    break
-}
+$manifest = & (Join-Path $PSScriptRoot 'resolve-mom-epic-install.ps1') -GameDir $GameDir
 if (!$manifest) { throw 'No matching Epic Melody of Memory installation found.' }
-$GameDir = $root
+$GameDir = $manifest.GameDir
 $gameExe = Join-Path $GameDir 'KINGDOM HEARTS Melody of Memory.exe'
 if (!(Test-Path -LiteralPath $gameExe) -or
     !(Test-Path -LiteralPath (Join-Path $GameDir 'Mods\MoMController.dll'))) {
@@ -95,10 +82,9 @@ $dispatchedAt = Invoke-WithLaunchLock {
         } else {
             [IO.File]::Move($temporary, $requestPath)
         }
-        $appName = [Uri]::EscapeDataString($manifest.AppName.Trim())
         $started = [DateTime]::UtcNow
         try {
-            Start-Process "com.epicgames.launcher://apps/${appName}?action=launch&silent=true"
+            Start-Process -FilePath $manifest.LaunchUri
         } catch {
             Remove-OwnPendingRequest
             throw
