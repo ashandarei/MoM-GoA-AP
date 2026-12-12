@@ -7,18 +7,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$manifestRoot = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
-$manifest = $null
-foreach ($item in Get-ChildItem -LiteralPath $manifestRoot -Filter '*.item') {
-    $candidate = Get-Content -LiteralPath $item.FullName -Raw | ConvertFrom-Json
-    if ($candidate.LaunchExecutable -ne 'KINGDOM HEARTS Melody of Memory.exe') { continue }
-    if ($GameDir -and [IO.Path]::GetFullPath($candidate.InstallLocation) -ne [IO.Path]::GetFullPath($GameDir)) { continue }
-    $manifest = $candidate
-    break
-}
+$manifest = & (Join-Path $PSScriptRoot 'resolve-mom-epic-install.ps1') -GameDir $GameDir
 if (!$GameDir) {
     if (!$manifest) { throw 'No EGS Melody of Memory installation found. Supply -GameDir.' }
-    $GameDir = $manifest.InstallLocation
+    $GameDir = $manifest.GameDir
 }
 $GameDir = (Resolve-Path -LiteralPath $GameDir).Path
 $gameExe = Join-Path $GameDir 'KINGDOM HEARTS Melody of Memory.exe'
@@ -65,5 +57,5 @@ if (!$SkipGameInstall) {
     Get-FileHash -LiteralPath $installed -Algorithm SHA256
 }
 if ($RestartGame) {
-    Start-Process "com.epicgames.launcher://apps/$($manifest.AppName)?action=launch&silent=true"
+    Start-Process -FilePath $manifest.LaunchUri
 }
